@@ -1,0 +1,13 @@
+[package]
+name = "spotify_apple_match"
+version = "0.1.0"
+edition = "2021"
+description = "Rust port of the track-matching core of the Spotify <-> Apple Music merge tool (MergeCore/Matching)."
+license = "MIT"
+publish = false
+
+[dependencies]
+unicode-normalization = "0.1"
+
+[lib]
+path = "src/lib.rs"
