@@ -44,3 +44,10 @@ xcuserdata/
 DerivedData/
 .build-debug/
 .build-release/
+
+# Rust core (generated)
+.build-rust/
+target/
+Sources/MergeRustCore/merge_core.swift
+Sources/merge_coreFFI/include/merge_coreFFI.h
+Sources/merge_coreFFI/include/module.modulemap
