@@ -13,6 +13,33 @@ A comprehensive Swift-based tool for migrating music libraries between Spotify a
 - 🎯 **Confidence Scoring** - Automatic matching with configurable thresholds
 - 📋 **Playlist Support** - Migrate playlists with track ordering preserved
 
+## Rust core (UniFFI)
+
+Matching, normalisation, canonical IDs and the Spotify / Apple Music REST clients live in
+[`rust/merge-core`](rust/merge-core) and are exposed to Swift with [UniFFI](https://mozilla.github.io/uniffi-rs/).
+Swift keeps the SwiftUI app, GRDB persistence, Keychain/OAuth (PKCE) and the MusicKit-only calls; HTTP I/O and
+token supply are injected from Swift (`CoreHttpTransport` / `CoreTokenProvider` callbacks), so the clients run
+against recorded fixtures in tests (no live tokens).
+
+```
+rust/merge-core            text.rs similarity.rs scoring.rs index.rs canonical.rs http.rs spotify.rs apple.rs
+rust/uniffi-bindgen        generates the Swift bindings
+Tools/build_rust_core.sh   builds libmerge_core.a + bindings (git-ignored outputs) - run before swift build/test
+Sources/merge_coreFFI      C target (generated header)       Sources/MergeRustCore   generated Swift bindings
+Sources/MergeCore/Rust     value conversions + transport/token adapters (RustBridge.swift)
+Tests/MergeCoreTests/Legacy  the original Swift implementation, kept only for parity tests
+```
+
+```bash
+cargo test --workspace                 # golden vectors + API clients vs recorded fixtures (rust/merge-core/tests)
+Tools/build_rust_core.sh && swift test # Swift suite incl. RustParityTests (Legacy Swift vs Rust, same inputs)
+```
+
+Known differences from the previous Swift code: query strings are RFC 3986 percent-encoded (`&`/`+` inside a search
+term are now encoded); a malformed response throws `ResponseDecodingError` instead of `DecodingError`. Text comparison
+uses NFC-normalised strings (Swift compares by canonical equivalence); stroke letters (`ø ł`) are not folded, exactly
+like Foundation. `RustParityTests` (Legacy Swift vs Rust) runs on macOS and Linux CI and caught both of these.
+
 ## Architecture
 
 ### Project Structure

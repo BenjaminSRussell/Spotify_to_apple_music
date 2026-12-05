@@ -1,4 +1,5 @@
 import Foundation
+import MergeRustCore
 #if canImport(MusicKit)
 import MusicKit
 #endif
@@ -52,8 +53,7 @@ public final class AppleLibraryServiceImpl: AppleLibraryService {
 
     public func fetchLibrarySongs() async throws -> [AppleTrackRef] {
         if usesREST {
-            let songs: [AppleAPISong] = try await paginate("/v1/me/library/songs?limit=100")
-            return songs.map(\.ref)
+            return try await call { try $0.fetchLibrarySongs().map(AppleTrackRef.init(core:)) }
         }
         #if canImport(MusicKit)
         if #available(macOS 14.0, iOS 16.0, *) {
@@ -65,26 +65,7 @@ public final class AppleLibraryServiceImpl: AppleLibraryService {
 
     public func fetchPlaylists() async throws -> [ApplePlaylistRef] {
         if usesREST {
-            struct Playlist: Decodable {
-                struct Attributes: Decodable {
-                    struct Description: Decodable { let standard: String? }
-                    let name: String
-                    let description: Description?
-                }
-                let id: String
-                let attributes: Attributes
-            }
-            var result: [ApplePlaylistRef] = []
-            for playlist in try await paginate("/v1/me/library/playlists?limit=100") as [Playlist] {
-                let tracks: [AppleAPISong] = try await paginate("/v1/me/library/playlists/\(playlist.id)/tracks?limit=100")
-                result.append(ApplePlaylistRef(
-                    id: playlist.id,
-                    name: playlist.attributes.name,
-                    description: playlist.attributes.description?.standard,
-                    trackRefs: tracks.map(\.ref)
-                ))
-            }
-            return result
+            return try await call { try $0.fetchPlaylists().map(ApplePlaylistRef.init(core:)) }
         }
         #if canImport(MusicKit)
         if #available(macOS 14.0, iOS 16.0, *) {
@@ -94,61 +75,27 @@ public final class AppleLibraryServiceImpl: AppleLibraryService {
         throw MergeError.authRequired(service: .appleMusic)
     }
 
-    /// Follows Apple's relative `next` links ("/v1/me/library/songs?offset=100").
-    private func paginate<Item: Decodable>(_ firstPath: String) async throws -> [Item] {
+    /// Paging (relative `next` links), JSON decoding and retry run in Rust (`rust/merge-core/src/apple.rs`).
+    /// A fresh Rust client (and error slot) per call keeps concurrent calls independent.
+    private func call<T: Sendable>(_ body: @escaping @Sendable (CoreAppleClient) throws -> T) async throws -> T {
         guard let developerToken, let userToken else { throw MergeError.authRequired(service: .appleMusic) }
-        var items: [Item] = []
-        var nextPath: String? = firstPath
-        while let path = nextPath, let url = URL(string: path, relativeTo: baseURL)?.absoluteURL {
-            let transport = self.transport
-            let data = try await retryPolicy.execute(
-                operation: {
-                    try await transport.getJSON(url, headers: [
-                        "Authorization": "Bearer \(try await developerToken())",
-                        "Music-User-Token": try await userToken()
-                    ])
-                },
-                shouldRetry: { RetryPolicy.isRetryableError($0) }
-            )
-            let page = try JSONDecoder().decode(ApplePage<Item>.self, from: data)
-            items += page.data
-            nextPath = page.next
-        }
-        return items
-    }
-}
-
-struct ApplePage<Item: Decodable>: Decodable {
-    let data: [Item]
-    let next: String?
-}
-
-/// Library song resource from the Apple Music API.
-struct AppleAPISong: Decodable {
-    struct Attributes: Decodable {
-        struct PlayParams: Decodable { let catalogId: String? }
-        let name: String
-        let artistName: String
-        let albumName: String?
-        let durationInMillis: Int?
-        let contentRating: String?
-        let isrc: String?
-        let playParams: PlayParams?
-    }
-    let id: String
-    let attributes: Attributes
-
-    var ref: AppleTrackRef {
-        AppleTrackRef(
-            // Prefer the catalog ID so the same song matches across libraries.
-            id: attributes.playParams?.catalogId ?? id,
-            name: attributes.name,
-            artistName: attributes.artistName,
-            albumName: attributes.albumName,
-            durationMs: attributes.durationInMillis,
-            isExplicit: attributes.contentRating.map { $0 == "explicit" },
-            isrc: attributes.isrc
+        let slot = ErrorSlot()
+        let client = CoreAppleClient(
+            transport: TransportAdapter(transport, slot: slot),
+            developerToken: TokenAdapter(developerToken, slot: slot),
+            userToken: TokenAdapter(userToken, slot: slot),
+            baseUrl: baseURL.absoluteString,
+            storefront: "us",
+            maxAttempts: UInt32(retryPolicy.maxAttempts),
+            baseDelaySecs: retryPolicy.baseDelay,
+            maxDelaySecs: retryPolicy.maxDelay,
+            jitterFactor: retryPolicy.jitterFactor
         )
+        do {
+            return try await runRust { try body(client) }
+        } catch {
+            throw mapCoreError(error, slot: slot, service: .appleMusic)
+        }
     }
 }
 

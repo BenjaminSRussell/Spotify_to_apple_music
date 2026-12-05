@@ -2,10 +2,10 @@ import Foundation
 
 /// Retry policy with exponential backoff for API requests
 public actor RetryPolicy {
-    private let maxAttempts: Int
-    private let baseDelay: TimeInterval
-    private let maxDelay: TimeInterval
-    private let jitterFactor: Double
+    let maxAttempts: Int
+    let baseDelay: TimeInterval
+    let maxDelay: TimeInterval
+    let jitterFactor: Double
     
     public init(
         maxAttempts: Int = 4,

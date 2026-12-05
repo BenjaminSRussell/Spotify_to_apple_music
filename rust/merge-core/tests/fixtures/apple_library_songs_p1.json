@@ -1,0 +1,5 @@
+{"next":"/v1/me/library/songs?offset=2&limit=100",
+ "data":[
+  {"id":"i.AAA","type":"library-songs","attributes":{"name":"Halo","artistName":"Beyoncé","albumName":"I Am... Sasha Fierce","durationInMillis":261000,"contentRating":"clean","isrc":"USSM10802978","playParams":{"id":"i.AAA","kind":"song","catalogId":"1445011651"}}},
+  {"id":"i.BBB","type":"library-songs","attributes":{"name":"Upload","artistName":"Me","playParams":{"id":"i.BBB","kind":"song"}}}
+ ]}

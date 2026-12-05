@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["rust/merge-core", "rust/uniffi-bindgen"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.dependencies]
+uniffi = "0.29"
