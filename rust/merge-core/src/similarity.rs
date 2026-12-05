@@ -1,5 +1,6 @@
 //! Port of `StringSimilarity` + `DurationMatcher` + `ISRCMatcher`.
 use crate::model::{CoreMatchWeights, CoreTrack};
+use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
 fn graphemes(s: &str) -> Vec<&str> {
@@ -22,7 +23,11 @@ fn levenshtein(a: &[&str], b: &[&str]) -> usize {
 
 /// Case-insensitive normalised-Levenshtein similarity with a containment shortcut (0.0...1.0).
 pub fn similarity(a: &str, b: &str) -> f64 {
-    let (a, b) = (a.to_lowercase(), b.to_lowercase());
+    // Swift compares Strings/Characters by canonical equivalence, so compare NFC forms.
+    let (a, b): (String, String) = (
+        a.to_lowercase().nfc().collect(),
+        b.to_lowercase().nfc().collect(),
+    );
     if a == b {
         return 1.0;
     }

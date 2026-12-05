@@ -41,6 +41,7 @@ fn artist_vectors() {
         ("Tom and Jerry", "tom jerry"),
         ("Beyoncé", "beyonce"),
         ("Sigur Rós", "sigur ros"),
+        ("Łukasz Ø", "ukasz"), // stroke letters are not folded by Foundation (dropped by the ASCII filter)
         ("Mötley Crüe", "motley crue"),
     ] {
         assert_eq!(normalize_artist(i, true), o, "artist {i:?}");
@@ -90,6 +91,9 @@ fn similarity_vectors() {
     assert!(similarity("hello", "world") <= 0.5);
     // grapheme-cluster length (Swift String.count): "e\u{301}" is one character
     assert_eq!(similarity("e\u{301}x", "e\u{301}"), 0.5);
+    // canonical equivalence: precomposed vs decomposed are the same string
+    assert_eq!(similarity("caf\u{e9}", "cafe\u{301}"), 1.0);
+    assert!((similarity("caf\u{e9} x", "cafe\u{301} y") - 5.0 / 6.0).abs() < 1e-15);
 }
 
 #[test]

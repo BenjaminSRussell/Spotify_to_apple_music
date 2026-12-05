@@ -3,17 +3,11 @@ use crate::model::CoreNormalizedKey;
 use unicode_normalization::UnicodeNormalization;
 
 /// Foundation's `.diacriticInsensitive` folding: NFD, then drop combining marks. Letters with a stroke
-/// (no decomposition) are mapped like ICU does.
+/// (`ø ł đ ħ`) have no decomposition and are NOT folded (verified against Foundation on macOS CI); the
+/// later `[^a-z0-9\s]` filter drops them.
 fn fold_diacritics(s: &str) -> String {
     s.nfd()
         .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))
-        .map(|c| match c {
-            'ø' => 'o',
-            'đ' => 'd',
-            'ł' => 'l',
-            'ħ' => 'h',
-            other => other,
-        })
         .collect()
 }
 

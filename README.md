@@ -36,9 +36,9 @@ Tools/build_rust_core.sh && swift test # Swift suite incl. RustParityTests (Lega
 ```
 
 Known differences from the previous Swift code: query strings are RFC 3986 percent-encoded (`&`/`+` inside a search
-term are now encoded); a malformed response throws `ResponseDecodingError` instead of `DecodingError`;
-letters with a stroke (`ø đ ł ħ`) are folded explicitly because Foundation's folding of them is unverified off macOS;
-`similarity` compares with byte-wise `contains` (Swift uses canonical equivalence). `RustParityTests` runs on macOS CI.
+term are now encoded); a malformed response throws `ResponseDecodingError` instead of `DecodingError`. Text comparison
+uses NFC-normalised strings (Swift compares by canonical equivalence); stroke letters (`ø ł`) are not folded, exactly
+like Foundation. `RustParityTests` (Legacy Swift vs Rust) runs on macOS and Linux CI and caught both of these.
 
 ## Architecture
 
