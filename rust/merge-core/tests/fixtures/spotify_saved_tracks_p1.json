@@ -1,0 +1,6 @@
+{"href":"https://api.spotify.com/v1/me/tracks?offset=0&limit=50","limit":50,"offset":0,"total":4,
+ "next":"https://api.spotify.com/v1/me/tracks?offset=2&limit=2",
+ "items":[
+  {"added_at":"2024-01-02T03:04:05Z","track":{"id":"4uLU6hMCjMI75M1A2tKUQC","name":"Never Gonna Give You Up","artists":[{"id":"a1","name":"Rick Astley"}],"album":{"name":"Whenever You Need Somebody"},"duration_ms":213573,"explicit":false,"is_local":false,"external_ids":{"isrc":"GBARL9300135"}}},
+  {"added_at":"2024-01-03T03:04:05Z","track":{"id":null,"name":"Local File","artists":[{"name":"Me"}],"album":{"name":null},"duration_ms":1000,"explicit":false,"is_local":true,"external_ids":{}}}
+ ]}

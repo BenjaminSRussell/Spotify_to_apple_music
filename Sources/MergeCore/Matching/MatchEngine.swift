@@ -1,4 +1,5 @@
 import Foundation
+import MergeRustCore
 
 /// Main matching engine orchestrator
 /// Implements multi-stage matching pipeline with confidence scoring
@@ -130,17 +131,31 @@ public final class MatchEngine: Sendable {
         source: CanonicalTrack,
         index: CandidateIndex
     ) async throws -> MatchDecision {
+        // Store reads stay in Swift (GRDB); the decision itself (manual mapping, skip, exclusions, scoring)
+        // is `decide` in Rust (`rust/merge-core/src/scoring.rs`).
         if let manualMatch = try await checkManualMapping(source: source, targetService: index.targetService) {
-            return .auto(candidate: manualMatch)
+            return MatchDecision(core: coreDecideMatch(
+                source: source.core,
+                candidates: [],
+                context: CoreMatchContext(
+                    manualMappingTargetId: manualMatch.candidateID,
+                    manualMappingConfidence: manualMatch.score,
+                    skipped: false,
+                    rejectedCandidateIds: []
+                )
+            ))
         }
         let exclusions = try await exclusionStore?.exclusions(for: source.id, targetService: index.targetService)
-        if exclusions?.skipped == true { return .skipped }
-        let candidates = index.candidates(for: source)
-            .filter { !(exclusions?.rejectedCandidateIDs.contains($0.id.value) ?? false) }
-        if candidates.isEmpty {
-            return .noMatch
-        }
-        return scorer.makeDecision(source: source, candidates: candidates)
+        return MatchDecision(core: coreDecideMatch(
+            source: source.core,
+            candidates: index.candidates(for: source).map(\.core),
+            context: CoreMatchContext(
+                manualMappingTargetId: nil,
+                manualMappingConfidence: nil,
+                skipped: exclusions?.skipped == true,
+                rejectedCandidateIds: Array(exclusions?.rejectedCandidateIDs ?? [])
+            )
+        ))
     }
 
     // MARK: - Batch Matching

@@ -1,4 +1,5 @@
 import Foundation
+import MergeRustCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -58,9 +59,8 @@ extension HTTPTransport {
 }
 
 enum SearchQuery {
-    /// "Title Artist" with bracketed suffixes ("(Remastered 2011)", "[Live]") removed.
+    /// "Title Artist" with bracketed suffixes ("(Remastered 2011)", "[Live]") removed. Implemented in Rust.
     static func plain(title: String, artist: String) -> String {
-        let cleaned = title.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "", options: .regularExpression)
-        return "\(cleaned) \(artist)".trimmingCharacters(in: .whitespaces)
+        coreSearchQueryPlain(title: title, artist: artist)
     }
 }

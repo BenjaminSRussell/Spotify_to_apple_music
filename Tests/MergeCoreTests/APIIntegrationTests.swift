@@ -5,7 +5,7 @@ import FoundationNetworking
 @testable import MergeCore
 
 /// Replays recorded API responses keyed by path (+ query); records every request.
-private final class RecordedTransport: HTTPTransport, @unchecked Sendable {
+final class RecordedTransport: HTTPTransport, @unchecked Sendable {
     struct Reply { var status = 200; var body: String; var headers: [String: String] = [:] }
     private let lock = NSLock()
     private var routes: [String: [Reply]] = [:]
@@ -31,7 +31,7 @@ private final class RecordedTransport: HTTPTransport, @unchecked Sendable {
     var requestCount: Int { lock.lock(); defer { lock.unlock() }; return requests.count }
 }
 
-private func track(_ id: String?, _ name: String, isrc: String? = nil, local: Bool = false) -> String {
+func track(_ id: String?, _ name: String, isrc: String? = nil, local: Bool = false) -> String {
     """
     {"id":\(id.map { "\"\($0)\"" } ?? "null"),"name":"\(name)","artists":[{"name":"Artist \(name)"}],
      "album":{"name":"Album"},"duration_ms":200000,"explicit":false,"is_local":\(local),

@@ -1,4 +1,5 @@
 import Foundation
+import MergeRustCore
 
 /// Protocol for Spotify library operations
 public protocol SpotifyLibraryService: Sendable {
@@ -8,6 +9,8 @@ public protocol SpotifyLibraryService: Sendable {
 }
 
 /// Spotify Web API library reader with `next`-link pagination and 429 backoff (#6).
+/// Paging, JSON decoding and retry run in Rust (`rust/merge-core/src/spotify.rs`); HTTP and tokens are
+/// supplied from Swift (`HTTPTransport`, `TokenProvider`) so tests can replay recorded responses.
 public final class SpotifyLibraryServiceImpl: SpotifyLibraryService {
     private let transport: HTTPTransport
     private let token: TokenProvider
@@ -29,96 +32,33 @@ public final class SpotifyLibraryServiceImpl: SpotifyLibraryService {
     }
 
     public func fetchSavedTracks() async throws -> [SpotifyTrackRef] {
-        struct Item: Decodable { let track: SpotifyAPITrack? }
-        let items: [Item] = try await paginate(url("me/tracks", limit: 50))
-        return items.compactMap { $0.track?.ref }
+        try await call { try $0.fetchSavedTracks().map(SpotifyTrackRef.init(core:)) }
     }
 
     public func fetchPlaylists() async throws -> [SpotifyPlaylistRef] {
-        struct Playlist: Decodable {
-            struct Owner: Decodable { let display_name: String?; let id: String? }
-            let id: String
-            let name: String
-            let description: String?
-            let owner: Owner?
-        }
-        let playlists: [Playlist] = try await paginate(url("me/playlists", limit: 50))
-        var result: [SpotifyPlaylistRef] = []
-        for playlist in playlists {
-            let tracks = try await fetchPlaylistTracks(playlistID: playlist.id)
-            result.append(SpotifyPlaylistRef(
-                id: playlist.id,
-                name: playlist.name,
-                owner: playlist.owner?.display_name ?? playlist.owner?.id,
-                description: playlist.description.flatMap { $0.isEmpty ? nil : $0 },
-                trackRefs: tracks
-            ))
-        }
-        return result
+        try await call { try $0.fetchPlaylists().map(SpotifyPlaylistRef.init(core:)) }
     }
 
     public func fetchPlaylistTracks(playlistID: String) async throws -> [SpotifyTrackRef] {
-        struct Item: Decodable { let track: SpotifyAPITrack? }
-        let items: [Item] = try await paginate(url("playlists/\(playlistID)/tracks", limit: 100))
-        return items.compactMap { $0.track?.ref }
+        try await call { try $0.fetchPlaylistTracks(playlistId: playlistID).map(SpotifyTrackRef.init(core:)) }
     }
 
-    // MARK: - Paging
-
-    private func url(_ path: String, limit: Int) -> URL {
-        var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "limit", value: String(limit))]
-        return components.url!
-    }
-
-    private func paginate<Item: Decodable>(_ first: URL) async throws -> [Item] {
-        var items: [Item] = []
-        var next: URL? = first
-        while let url = next {
-            let transport = self.transport
-            let token = self.token
-            let data = try await retryPolicy.execute(
-                operation: { try await transport.getJSON(url, headers: ["Authorization": "Bearer \(try await token())"]) },
-                shouldRetry: { RetryPolicy.isRetryableError($0) }
-            )
-            let page = try JSONDecoder().decode(SpotifyPage<Item>.self, from: data)
-            items += page.items
-            next = page.next.flatMap(URL.init(string:))
-        }
-        return items
-    }
-}
-
-/// Paging object (`items` + absolute `next` URL).
-struct SpotifyPage<Item: Decodable>: Decodable {
-    let items: [Item]
-    let next: String?
-}
-
-/// Track object as returned by the Spotify Web API.
-struct SpotifyAPITrack: Decodable {
-    struct Artist: Decodable { let name: String }
-    struct Album: Decodable { let name: String? }
-    let id: String?
-    let name: String
-    let artists: [Artist]
-    let album: Album?
-    let duration_ms: Int?
-    let explicit: Bool?
-    let external_ids: [String: String]?
-    let is_local: Bool?
-
-    /// Local files and removed tracks have no ID and can't be migrated.
-    var ref: SpotifyTrackRef? {
-        guard let id, is_local != true else { return nil }
-        return SpotifyTrackRef(
-            id: id,
-            name: name,
-            artistNames: artists.map(\.name),
-            albumName: album?.name,
-            durationMs: duration_ms,
-            isExplicit: explicit,
-            isrc: external_ids?["isrc"]
+    /// A fresh Rust client (and error slot) per call keeps concurrent calls independent.
+    private func call<T: Sendable>(_ body: @escaping @Sendable (CoreSpotifyClient) throws -> T) async throws -> T {
+        let slot = ErrorSlot()
+        let client = CoreSpotifyClient(
+            transport: TransportAdapter(transport, slot: slot),
+            token: TokenAdapter(token, slot: slot),
+            baseUrl: baseURL.absoluteString,
+            maxAttempts: UInt32(retryPolicy.maxAttempts),
+            baseDelaySecs: retryPolicy.baseDelay,
+            maxDelaySecs: retryPolicy.maxDelay,
+            jitterFactor: retryPolicy.jitterFactor
         )
+        do {
+            return try await runRust { try body(client) }
+        } catch {
+            throw mapCoreError(error, slot: slot, service: .spotify)
+        }
     }
 }

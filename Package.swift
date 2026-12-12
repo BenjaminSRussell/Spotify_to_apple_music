@@ -1,7 +1,13 @@
 // swift-tools-version: 5.7
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
+import Foundation
 import PackageDescription
+
+// Rust core (rust/merge-core): Tools/build_rust_core.sh builds libmerge_core.a into .build-rust/lib and
+// generates the UniFFI Swift bindings used by MergeRustCore. Run it before `swift build` / `swift test`.
+let rustLibDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent(".build-rust/lib").path
 
 let package = Package(
     name: "SpotifyAppleMerge",
@@ -31,10 +37,24 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0")
     ],
     targets: [
+        // Rust core (UniFFI): generated C header + modulemap, then the generated Swift bindings
+        .target(
+            name: "merge_coreFFI",
+            path: "Sources/merge_coreFFI",
+            publicHeadersPath: "include"
+        ),
+        .target(
+            name: "MergeRustCore",
+            dependencies: ["merge_coreFFI"],
+            path: "Sources/MergeRustCore",
+            linkerSettings: [.unsafeFlags(["-L", rustLibDir, "-lmerge_core"])]
+        ),
+
         // MergeCore - Core business logic library
         .target(
             name: "MergeCore",
             dependencies: [
+                "MergeRustCore",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))
             ]
@@ -52,7 +72,7 @@ let package = Package(
         // Tests
         .testTarget(
             name: "MergeCoreTests",
-            dependencies: ["MergeCore"]
+            dependencies: ["MergeCore", "MergeRustCore"]
         )
     ]
 )
