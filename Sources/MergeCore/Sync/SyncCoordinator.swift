@@ -19,7 +19,8 @@ public final class SyncCoordinator: Sendable {
         syncStateStore: PlaylistSyncStateStore? = PlaylistSyncStateStoreImpl(),
         mappingStore: MappingStore? = nil,
         exclusionStore: MatchExclusionStore? = MatchExclusionStoreImpl(),
-        remote: SyncRemote? = nil
+        remote: SyncRemote? = nil,
+        allowRecordOnlyRemote: Bool = false
     ) {
         self.trackStore = trackStore
         self.playlistStore = playlistStore
@@ -39,7 +40,8 @@ public final class SyncCoordinator: Sendable {
             syncRunStore: syncRunStore,
             checkpointStore: checkpointStore,
             syncStateStore: syncStateStore,
-            remote: remote
+            remote: remote,
+            allowRecordOnlyRemote: allowRecordOnlyRemote
         )
     }
 
@@ -150,7 +152,7 @@ public final class SyncCoordinator: Sendable {
         // Step 4: Display results
         if dryRun {
             print("\n✅ Dry run complete - no changes were made")
-            print("Run without --dry-run to perform actual sync\n")
+            print("Live sync needs a Spotify / Apple Music write client, which is not configured yet\n")
         } else {
             print("\n" + formatSyncResult(result) + "\n")
         }

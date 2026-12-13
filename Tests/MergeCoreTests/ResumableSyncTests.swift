@@ -82,7 +82,8 @@ final class ResumableSyncTests: XCTestCase {
             remote: remote,
             retryPolicy: RetryPolicy(maxAttempts: 4, baseDelay: 0.001, maxDelay: 0.01, jitterFactor: 0),
             rateLimiter: RateLimiter(requestsPerSecond: 1_000),
-            maxParallelism: parallelism
+            maxParallelism: parallelism,
+            allowRecordOnlyRemote: true
         )
     }
 

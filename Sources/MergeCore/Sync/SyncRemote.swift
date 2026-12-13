@@ -7,15 +7,37 @@ import Foundation
 public protocol SyncRemote: Sendable {
     /// Whether calls hit a network API and must go through the rate limiter.
     var isRateLimited: Bool { get }
+    /// True when `apply` only writes the local database and never reaches Spotify or Apple Music.
+    /// A live (non-dry-run) sync refuses such a remote unless the caller opts in, so a run can
+    /// never report success, or mark tracks as present on a service, without a real service write.
+    var isRecordOnly: Bool { get }
     func apply(_ operation: SyncOperation) async throws
 }
 
 extension SyncRemote {
     public var isRateLimited: Bool { true }
+    public var isRecordOnly: Bool { false }
 }
 
-/// Default remote: records the operation in the local canonical stores.
-/// Live Spotify / Apple Music clients plug in here once their write APIs land.
+/// Raised when a live sync would only touch the local database.
+public enum SyncRemoteError: Error, LocalizedError, Equatable {
+    /// No Spotify / Apple Music write client is configured; only `LocalStoreSyncRemote` is.
+    case recordOnlyRemote
+
+    public var errorDescription: String? {
+        switch self {
+        case .recordOnlyRemote:
+            return "Live sync is not available: no Spotify or Apple Music write client is configured, "
+                + "so nothing would be added to either service. Nothing was changed. "
+                + "Use --dry-run to preview the plan."
+        }
+    }
+}
+
+/// Records the operation in the local canonical stores only; it makes NO call to Spotify or
+/// Apple Music. It is record-only (`isRecordOnly`), so `EnhancedSyncExecutor` refuses it for a
+/// live sync unless `allowRecordOnlyRemote` is set (tests). Live clients plug in via `SyncRemote`
+/// once their write APIs land.
 public struct LocalStoreSyncRemote: SyncRemote {
     private let trackStore: TrackStore
     private let playlistStore: PlaylistStore
@@ -27,6 +49,9 @@ public struct LocalStoreSyncRemote: SyncRemote {
 
     /// Local writes need no throttling.
     public var isRateLimited: Bool { false }
+
+    /// Never reaches a music service.
+    public var isRecordOnly: Bool { true }
 
     public func apply(_ operation: SyncOperation) async throws {
         switch operation {
