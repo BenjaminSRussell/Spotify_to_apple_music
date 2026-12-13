@@ -168,12 +168,18 @@ such as "Heroes by David Bowie, album Stage, 78 percent confidence".
 # Dry run (preview only, no changes)
 swift run merge-cli sync --direction spotify-to-apple --dry-run
 
-# Actual sync
+# Actual sync (currently refused, see the note below)
 swift run merge-cli sync --direction spotify-to-apple
 
 # Custom confidence threshold (default: 0.85)
 swift run merge-cli sync --direction spotify-to-apple --auto-threshold 0.90
 ```
+
+**Live sync is not available yet.** The repo has read clients for both services but no write
+client (nothing that adds songs to an Apple Music library or playlist). The only `SyncRemote`,
+`LocalStoreSyncRemote`, writes the local database and never reaches a service, so a sync without
+`--dry-run` stops with a non-zero exit and changes nothing, instead of reporting success and
+marking tracks as already on Apple Music. Use `--dry-run` to preview the plan.
 
 #### Resume, cancel, and rollback (#8, #12)
 

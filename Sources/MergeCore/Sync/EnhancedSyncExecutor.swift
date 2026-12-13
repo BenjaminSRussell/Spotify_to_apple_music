@@ -20,7 +20,11 @@ public final class EnhancedSyncExecutor: Sendable {
     private let retryPolicy: RetryPolicy
     private let rateLimiter: RateLimiter
     private let maxParallelism: Int
+    private let allowRecordOnlyRemote: Bool
 
+    /// - Parameter allowRecordOnlyRemote: Permit a live run through a record-only remote
+    ///   (`LocalStoreSyncRemote`, the default). Off by default: such a run would report success
+    ///   and mark tracks as present on the service without any service write (review M1).
     public init(
         trackStore: TrackStore = TrackStoreImpl(),
         playlistStore: PlaylistStore = PlaylistStoreImpl(),
@@ -30,7 +34,8 @@ public final class EnhancedSyncExecutor: Sendable {
         remote: SyncRemote? = nil,
         retryPolicy: RetryPolicy = RetryPolicy(maxAttempts: 4, baseDelay: 2.0),
         rateLimiter: RateLimiter = RateLimiter(requestsPerSecond: 2.0), // Conservative
-        maxParallelism: Int = 5
+        maxParallelism: Int = 5,
+        allowRecordOnlyRemote: Bool = false
     ) {
         self.playlistStore = playlistStore
         self.syncRunStore = syncRunStore
@@ -40,6 +45,7 @@ public final class EnhancedSyncExecutor: Sendable {
         self.retryPolicy = retryPolicy
         self.rateLimiter = rateLimiter
         self.maxParallelism = max(1, maxParallelism)
+        self.allowRecordOnlyRemote = allowRecordOnlyRemote
     }
 
     // MARK: - Execution
@@ -56,6 +62,10 @@ public final class EnhancedSyncExecutor: Sendable {
         runID: String? = nil,
         progress: SyncProgressHandler? = nil
     ) async throws -> SyncResult {
+        // Refuse before anything is written: no run record, no checkpoints, no availability flags.
+        if !dryRun && remote.isRecordOnly && !allowRecordOnlyRemote {
+            throw SyncRemoteError.recordOnlyRemote
+        }
         let startTime = Date()
         let runID = runID ?? UUID().uuidString
         let existingRun = try await syncRunStore.fetch(id: runID)
